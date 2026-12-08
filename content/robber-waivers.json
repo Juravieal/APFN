@@ -270,6 +270,33 @@
         "adamgum",
         "vpettijohnjr"
       ]
+    },
+    "13": {
+      "source": "automatic",
+      "before": [
+        "kbartelt07",
+        "cartercole",
+        "vpettijohnjr",
+        "thatguyPegleg",
+        "Juravieal",
+        "ArmedRodgery21",
+        "queens22",
+        "adamgum",
+        "Ghaztyz",
+        "Dfiasco0"
+      ],
+      "after": [
+        "cartercole",
+        "thatguyPegleg",
+        "Juravieal",
+        "adamgum",
+        "Ghaztyz",
+        "kbartelt07",
+        "vpettijohnjr",
+        "ArmedRodgery21",
+        "queens22",
+        "Dfiasco0"
+      ]
     }
   }
 }
