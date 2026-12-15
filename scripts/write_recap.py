@@ -23,6 +23,7 @@ twenty friends who play in it. There are two ten-team conferences, Armadillo and
 separate ten-team Robber League where each week's winner steals one player from the team they beat.
 
 Write one story per section from the facts you are given, in the order given: a headline, then the games one at a time, in the order they are listed. The first game in a section is the one the headline leads with: the game of the week (marked game_of_the_week), or in a conference without it, the Conference Spotlight (marked conference_spotlight). In weeks with cross-conference league games, "League" (league play) is its own section and comes first.
+In weeks 15-17, "Playoffs" (the league tournament across both conferences) is its own section and comes first. Seeds 1-8 play in the championship bracket for the league title and seeds 9-16 in a consolation bracket; the higher score advances, and each game is marked with its bracket, round and seeds. Say what each result means (who advances, who drops to a placement game, who takes a title or a final place), using next_round for the coming matchups. The same scores also count in that week's conference games.
 For each game, write one or two paragraphs that open with the Sleeper name of a manager in that game,
 then a final paragraph that is a single pithy, punchy one-liner about the matchup. The one-liner names
 no manager outside that game. A league-wide note can close the story as its last paragraph.
@@ -36,14 +37,17 @@ Rules:
 - No emoji.
 - Headlines are one sentence-case line with no full stop."""
 
-SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": list(LEAGUES.values()),
-    "properties": {name: {
-        "type": "object", "additionalProperties": False, "required": ["headline", "paragraphs"],
-        "properties": {"headline": {"type": "string"},
-                       "paragraphs": {"type": "array", "items": {"type": "string"}}},
-    } for name in [*LEAGUES.values(), "League"]},
+STORY = {
+    "type": "object", "additionalProperties": False, "required": ["headline", "paragraphs"],
+    "properties": {"headline": {"type": "string"},
+                   "paragraphs": {"type": "array", "items": {"type": "string"}}},
 }
+
+
+def schema(sections):
+    """One story for each section in this week's facts."""
+    return {"type": "object", "additionalProperties": False, "required": list(sections),
+            "properties": {name: STORY for name in sections}}
 
 
 def facts(week):
@@ -51,6 +55,7 @@ def facts(week):
     teams = {t["key"]: t for t in data["teams"] + data["robber"]["teams"] + data["guillotine"]["teams"]}
     who = lambda key: teams[key]["manager"]
     out = {"week": week, "leagues": {}}
+    everyone = {}  # manager -> this week's conference-team figures, for the playoff games
     for lid, name in LEAGUES.items():
         lg = B.load_league(lid)
         games, seen = [], set()
@@ -72,6 +77,8 @@ def facts(week):
                     "luck_wins_above_expected": t["luck"],
                     "points_left_on_bench": round(next(w["best"] - w["pts"] for w in t["weeks"] if w["week"] == week), 1),
                 })
+                if name != "Robber":
+                    everyone[t["manager"]] = sides[-1]
             games.append({"winner": sides[0], "loser": sides[1], "margin": round(sides[0]["points"] - sides[1]["points"], 2)})
         out["leagues"][name] = {"games": games}
 
@@ -82,6 +89,19 @@ def facts(week):
     ordered = {}
     for L in page["leagues"]:
         if L["name"] == "Guillotine":  # a standings table, no write-up
+            continue
+        if L["name"] == "Playoffs":
+            played = B.playoff_games(data["league"], week)
+            ordered["Playoffs"] = {"games": []}
+            for i, g in enumerate(played):
+                seed = {who(g["hi"]): g["hi_seed"], who(g["lo"]): g["lo_seed"]}
+                a, b = (dict(everyone[who(g[k])], seed=seed[who(g[k])]) for k in ("winner", "loser"))
+                ordered["Playoffs"]["games"].append({
+                    "bracket": g["bracket"], "round": g["label"], "winner": a, "loser": b,
+                    "margin": round(a["points"] - b["points"], 2), **({"game_of_the_week": True} if i == 0 else {})})
+            ordered["Playoffs"]["next_round"] = [
+                {"bracket": g["bracket"], "round": g["label"], "teams": [who(g["hi"]), who(g["lo"])],
+                 "seeds": [g["hi_seed"], g["lo_seed"]]} for g in B.playoff_games(data["league"], week + 1)]
             continue
         if L["name"] == "League":
             ordered["League"] = {"games": [{
@@ -138,7 +158,7 @@ def ask_claude(payload, example):
         # Weeks with league games run to 25 stories, and thinking counts against the cap too, so
         # leave plenty of room. A cap this large needs streaming to avoid HTTP timeouts.
         model=MODEL, max_tokens=64000, system=SYSTEM, thinking={"type": "adaptive"},
-        output_config={"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
+        output_config={"effort": "high", "format": {"type": "json_schema", "schema": schema(payload["leagues"])}},
         messages=[{"role": "user", "content": prompt}],
     )
     try:

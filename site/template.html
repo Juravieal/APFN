@@ -465,15 +465,15 @@ const boldNames = html => html.replace(NAME_RE, `<b class="un">$1</b>`);
 
 // One game's final-score rows, each with its own column header and rank note.
 function gameScores(L, g) {
-  const robber = L.robber;
+  const robber = L.robber, po = L.name === "Playoffs";
   const win = g[0].pts >= g[1].pts ? 0 : 1;
-  const row = (s, won) => `<tr><td class="lr">${s.lr ?? ""}</td>${robber ? "" : `<td class="cr">${s.cr ?? ""}</td>`}
-    <td class="who">${teamWho(s.team, L.name === "League")}</td>
+  const row = (s, won) => `<tr><td class="lr">${po ? s.seed : s.lr ?? ""}</td>${robber || po ? "" : `<td class="cr">${s.cr ?? ""}</td>`}
+    <td class="who">${teamWho(s.team, po || L.name === "League")}</td>
     <td class="pts num ${won ? "won" : "lost"}">${f2(s.pts)}</td><td class="top">${esc(s.star)} ${f1(s.star_pts)}</td></tr>`;
-  return `<div class="finals">${g[0].gotw ? `<div class="gotw-bar">★ Game of the week ★</div>` : g[0].spot ? `<div class="spot-bar">Conference spotlight</div>` : ""}<div class="scroll"><table>
-    <thead><tr><th class="lr">${robber ? "Rank" : "League"}</th>${robber ? "" : `<th class="cr">Conf</th>`}<th>Team</th><th class="r">Score</th><th class="top">Top scorer</th></tr></thead>
+  return `<div class="finals">${po ? `<div class="${g[0].gotw ? "gotw-bar" : "spot-bar"}">${g[0].gotw ? "★ " : ""}${esc(g[0].label)}</div>` : g[0].gotw ? `<div class="gotw-bar">★ Game of the week ★</div>` : g[0].spot ? `<div class="spot-bar">Conference spotlight</div>` : ""}<div class="scroll"><table>
+    <thead><tr><th class="lr">${po ? "Seed" : robber ? "Rank" : "League"}</th>${robber || po ? "" : `<th class="cr">Conf</th>`}<th>Team</th><th class="r">Score</th><th class="top">Top scorer</th></tr></thead>
     <tbody>${row(g[0], win === 0)}${row(g[1], win === 1)}</tbody>
-    <caption>${g[0].lr == null ? "No standings yet in week 1." : g[0].pre ? "Preseason <b>league rank</b> and <i>conference rank</i>, from last season's points." : robber ? "Robber League rank going into the week." : "<b>League rank</b> and <i>conference rank</i> going into the week."}</caption>
+    <caption>${po ? "Playoff seed, set after week 14." : g[0].lr == null ? "No standings yet in week 1." : g[0].pre ? "Preseason <b>league rank</b> and <i>conference rank</i>, from last season's points." : robber ? "Robber League rank going into the week." : "<b>League rank</b> and <i>conference rank</i> going into the week."}</caption>
   </table></div></div>`;
 }
 
@@ -498,14 +498,15 @@ function recapGames(L) {
 }
 
 function matchupTable(games, kind, lineups = true) {
-  // kind: "league" (league record), "conference" (conference record), "robber" (one rank)
-  const robber = kind === "robber", cols = robber ? 3 : 4;
-  const row = s => `<tr><td class="lr">${s.lr ?? ""}</td>${robber ? "" : `<td class="cr">${s.cr ?? ""}</td>`}
-    <td class="who">${teamWho(s.key, kind === "league")}</td>
+  // kind: "league" (league record), "conference" (conference record), "robber" (one rank),
+  // "playoffs" (seed and league record, each game headed by its round)
+  const robber = kind === "robber", po = kind === "playoffs", cols = robber || po ? 3 : 4;
+  const row = s => `<tr><td class="lr">${po ? s.seed : s.lr ?? ""}</td>${robber || po ? "" : `<td class="cr">${s.cr ?? ""}</td>`}
+    <td class="who">${teamWho(s.key, po || kind === "league")}</td>
     <td class="pts num">${esc(kind === "conference" ? s.crec : s.lrec)}</td></tr>`;
   return `<div class="finals"><div class="scroll"><table>
-    <thead><tr><th class="lr">${robber ? "Rank" : "League"}</th>${robber ? "" : `<th class="cr">Conf</th>`}<th>Team</th><th class="r">${kind === "conference" ? "Conf record" : "Record"}</th></tr></thead>
-    ${games.map(g => `<tbody>${g[0].gotw ? `<tr class="gotw-row"><td colspan="${cols}">★ Game of the week ★</td></tr>` : g[0].spot ? `<tr class="spot-row"><td colspan="${cols}">Conference spotlight</td></tr>` : ""}${row(g[0])}${row(g[1])}${lineups ? lineupRow(g, cols) : ""}</tbody>`).join("")}
+    <thead><tr><th class="lr">${po ? "Seed" : robber ? "Rank" : "League"}</th>${robber || po ? "" : `<th class="cr">Conf</th>`}<th>Team</th><th class="r">${kind === "conference" ? "Conf record" : "Record"}</th></tr></thead>
+    ${games.map(g => `<tbody>${po ? `<tr class="${g[0].gotw ? "gotw-row" : "spot-row"}"><td colspan="${cols}">${g[0].gotw ? "★ " : ""}${esc(g[0].label)}</td></tr>` : g[0].gotw ? `<tr class="gotw-row"><td colspan="${cols}">★ Game of the week ★</td></tr>` : g[0].spot ? `<tr class="spot-row"><td colspan="${cols}">Conference spotlight</td></tr>` : ""}${row(g[0])}${row(g[1])}${lineups ? lineupRow(g, cols) : ""}</tbody>`).join("")}
   </table></div></div>`;
 }
 
@@ -574,6 +575,9 @@ function renderPreview() {
   const P = D.preview, el = document.getElementById("preview");
   const shield = n => ({ Armadillo: "armadillo", Grizzly: "grizzly" }[n]);
   const head = (img, eyebrow, title, note) => `<div class="kicker">${img ? `<img class="crest-sm" src="img/art/${img}-shield.webp" alt="">` : ""}<div class="txt"><span class="eyebrow">${eyebrow}</span><h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ""}</div></div>`;
+  const playoffs = P.playoffs.length ? `<article class="story">${head("league", `Pro League · week ${P.week}`, "Playoffs",
+      "The league tournament. Your score this week is your playoff score, and the higher score advances. Seeds 1–8 play for the title, 9–16 in the consolation bracket.")}
+      ${matchupTable(P.playoffs, "playoffs")}</article>` : "";
   const league = P.league.length ? `<article class="story">${head("league", "Pro League · week " + P.league_week,
       P.league_week === P.week ? "League play" : `League play starts week ${P.league_week}`,
       P.league_week === P.week
@@ -589,7 +593,7 @@ function renderPreview() {
     <tbody>${G.block.slice(0, 5).map((b, i) => `<tr class="${i === 0 ? "chopped" : ""}"><td class="lr">${G.alive - i}</td>${gWho(b.team)}<td class="r num"><b>${f2(b.total)}</b></td><td class="r num">${i === 0 ? chip("down", "On the block") : "+" + f2(b.cushion)}</td></tr>`).join("")}</tbody>
     <caption>The bottom five by season points. Full table in the Guillotine tab.</caption></table></div></div></article>` : "";
   // League play leads in the weeks it is played; before it starts, the look ahead goes last.
-  const body = P.league_week === P.week ? league + confs + robber + g : confs + robber + g + league;
+  const body = playoffs + (P.league_week === P.week ? league + confs + robber + g : confs + robber + g + league);
   el.innerHTML = `<p class="note">Week ${P.week} matchups, ranked by importance. <b>League rank</b> and <i>conference rank</i> are as things stand going into the week.</p>${body}`;
 }
 
@@ -602,8 +606,8 @@ function renderRecap() {
   if (recapPick !== "all" && !all.some(R => R.week === recapPick)) recapPick = all[0].week;
   const shown = recapPick === "all" ? [...all].reverse() : all.filter(R => R.week === recapPick);
   const title = recapPick === "all" ? `${D.season} season recaps` : `Week ${recapPick} recap`;
-  const crest = { Armadillo: "armadillo", Grizzly: "grizzly", League: "league" };
-  const label = n => n === "League" ? "League play" : n === "Robber" ? "Robber League" : n === "Guillotine" ? "Guillotine League" : `${n} Conference`;
+  const crest = { Armadillo: "armadillo", Grizzly: "grizzly", League: "league", Playoffs: "league" };
+  const label = n => n === "Playoffs" ? "Playoffs" : n === "League" ? "League play" : n === "Robber" ? "Robber League" : n === "Guillotine" ? "Guillotine League" : `${n} Conference`;
   const story = (R, L) => `<article class="story">
     <div class="kicker">${crest[L.name] ? `<img class="crest-sm" src="img/art/${crest[L.name]}-shield.webp" alt="">` : ""}<div class="txt"><span class="eyebrow">${esc(label(L.name))} · week ${R.week}</span><h2>${esc(L.headline)}</h2></div></div>
     ${L.guillotine ? chopTable(L.guillotine) + (L.paragraphs.length ? `<div class="prose">${L.paragraphs.map(p => `<p>${boldNames(esc(p))}</p>`).join("")}</div>` : "") : recapGames(L)}
@@ -672,7 +676,8 @@ function leagueBlock() {
   const table = `<div class="scroll"><table><thead><tr><th>#</th><th>Team</th><th>Conf</th><th>League record</th><th class="r">PF</th><th>Conference record</th></tr></thead>
     <tbody>${L.table.map(t => `<tr class="${t.rank === 8 ? "cut" : t.rank === 16 ? "cut16" : ""}"><td class="rank">${t.rank}</td><td>${team(t.key)}</td><td><span class="chip">${esc(T[t.key].conf)}</span></td><td>${rec(t)}</td><td class="r">${f1(t.pf)}</td><td>${rec(t.conf_record)}</td></tr>`).join("")}</tbody></table></div>`;
   const G = L.week_games;
-  const games = G.games.length ? `<div class="block"><h3>Week ${G.week} games, by importance</h3><p class="note">Ranked by the two teams' combined league rank, lowest first${L.has_schedule ? "; cross-conference league games come first in weeks 5–14" : ""}.</p><div class="list"><ul class="plain">${G.games.map((g, i) => `<li class="${i === 0 ? "gotw" : ""}"><div>${i === 0 ? '<span class="chip loot">Game of the week</span> ' : ""}<span class="chip">${esc(g.kind)}</span><br>#${g.a_rank} <b class="tn">${esc(T[g.a].team)}</b> v #${g.b_rank} <b class="tn">${esc(T[g.b].team)}</b><br><span class="vs">${esc(T[g.a].manager)} v ${esc(T[g.b].manager)}</span></div><div class="vs num">${g.a_rank + g.b_rank}</div></li>`).join("")}</ul></div></div>` : "";
+  const po = L.title.some(r => r.week === G.week);
+  const games = G.games.length ? `<div class="block"><h3>Week ${G.week} games, by importance</h3><p class="note">Ranked by the two teams' combined league rank, lowest first${L.has_schedule ? "; cross-conference league games come first in weeks 5–14" : ""}.</p><div class="list"><ul class="plain">${G.games.map((g, i) => `<li class="${i === 0 && !po ? "gotw" : ""}"><div>${i === 0 && !po ? '<span class="chip loot">Game of the week</span> ' : ""}<span class="chip">${esc(g.kind)}</span><br>#${g.a_rank} <b class="tn">${esc(T[g.a].team)}</b> v #${g.b_rank} <b class="tn">${esc(T[g.b].team)}</b><br><span class="vs">${esc(T[g.a].manager)} v ${esc(T[g.b].manager)}</span></div><div class="vs num">${g.a_rank + g.b_rank}</div></li>`).join("")}</ul></div></div>` : "";
   const brackets = L.title.length ? `<div class="block"><div class="banner-ribbon">Playoffs</div>${bracketView(L.title, who)}</div><div class="block"><div class="silver-label">Consolation</div>${bracketView(L.consolation, who)}</div>` : "";
   const champ = L.champion ? `<div class="tile"><span class="k">${D.season} league champion</span><span class="v tn">${esc(T[L.champion].team)}</span><span class="s">${esc(T[L.champion].manager)}</span></div>` : "";
   return `<div class="block"><h2>League table</h2>${champ}

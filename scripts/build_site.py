@@ -233,7 +233,14 @@ def ranks_entering(week, confs, rob):
     return out
 
 
-def preview(confs, rob):
+def playoff_games(league, week):
+    """This week's games in the league tournament: the championship bracket, then consolation,
+    each with its round's main game first. Empty outside weeks 15-17."""
+    return [dict(g, bracket=name) for name, key in (("championship", "title"), ("consolation", "consolation"))
+            for r in league[key] if r["week"] == week for g in r["games"]]
+
+
+def preview(confs, rob, league):
     """This week's matchups for every league, with each team's ranks and record going into the
     week, most important game first. Cross-conference league games are listed separately because
     they are not on Sleeper; before they start, the first week of them is shown as a look ahead."""
@@ -244,17 +251,23 @@ def preview(confs, rob):
         key=lambda g: (g[0].get("lr", 99) + g[1].get("lr", 99), g[0].get("lr", 99)))
     schedule = load_schedule(confs)
     league_week = next((w for w in sorted(schedule) if w >= week), None)
+    playoffs = [[{"key": g[side], "seed": g[side + "_seed"], "label": g["label"],
+                  "lrec": ranks.get(g[side], {}).get("lrec", "")} for side in ("hi", "lo")]
+                for g in playoff_games(league, week)]
     out = {
         "week": week,
+        "playoffs": playoffs,
         "league_week": league_week,
         "league": rank_sorted(schedule.get(league_week, [])) if league_week else [],
         "conferences": {CONFERENCES[lid]: rank_sorted(tuple(p) for p in upcoming(lg)) for lid, lg in confs.items()},
         "robber": rank_sorted(tuple(p) for p in upcoming(rob)),
     }
-    # Game of the week: the top league game when league games are played this week, otherwise the
-    # top conference game across both conferences.
+    # Game of the week: in the playoffs the championship bracket's main game; otherwise the top
+    # league game when league games are played this week, else the top conference game.
+    if playoffs:
+        playoffs[0][0]["gotw"] = True
     pool = out["league"] if league_week == week else [g for gs in out["conferences"].values() for g in gs]
-    if pool:
+    if pool and not playoffs:
         min(pool, key=lambda g: (g[0]["lr"] + g[1]["lr"], g[0]["lr"]))[0]["gotw"] = True
     # Each conference's top game is its Conference Spotlight, unless it is the game of the week.
     for games in out["conferences"].values():
@@ -295,21 +308,32 @@ def preview_lineups(leagues, week):
     return out
 
 
+def week_score(confs, week, key):
+    """A team's points and top scorer for a week, from its own conference matchup."""
+    lid, rid = key.split(":")
+    m = confs[lid]["matchups"][week][int(rid)]
+    pts = m.get("players_points") or {}
+    star = max(m["starters"], key=lambda p: pts.get(p, 0))
+    return {"team": key, "pts": m["points"], "star": pname(star), "star_pts": pts.get(star, 0)}
+
+
 def league_lines(confs, week):
-    """Cross-conference league games for a week, scored with each team's points from its own
-    conference matchup that week."""
-    def side(key):
-        lid, rid = key.split(":")
-        m = confs[lid]["matchups"][week][int(rid)]
-        pts = m.get("players_points") or {}
-        star = max(m["starters"], key=lambda p: pts.get(p, 0))
-        return {"team": key, "pts": m["points"], "star": pname(star), "star_pts": pts.get(star, 0)}
-    return [[side(a), side(b)] for a, b in load_schedule(confs).get(week, [])]
+    """Cross-conference league games for a week."""
+    return [[week_score(confs, week, a), week_score(confs, week, b)]
+            for a, b in load_schedule(confs).get(week, [])]
 
 
-def recap(leagues, confs, rob, week):
+def playoff_lines(confs, league, week):
+    """Finished tournament games for a week, the higher seed first."""
+    return [[dict(week_score(confs, week, g[side]), seed=g[side + "_seed"], label=g["label"])
+             for side in ("hi", "lo")] for g in playoff_games(league, week)]
+
+
+def recap(leagues, confs, rob, week, league):
     """Written recap for a finished week, if content/recaps has one, plus the game lines
     with each team's ranks going into the week, most important game first.
+
+    In weeks 15-17 the league tournament comes first, as its own Playoffs section.
 
     Order (the league's rule): in league-play weeks, League play leads with the game of the week,
     then each conference opens with its Conference Spotlight (its top-ranked game). Before league
@@ -330,19 +354,25 @@ def recap(leagues, confs, rob, week):
         games.sort(key=lambda g: (g[0].get("lr", 99) + g[1].get("lr", 99), g[0].get("lr", 99)))
         out.append({"name": name, **prose.get(name, {"headline": f"Week {week} results", "paragraphs": []}),
                     "games": games, "robber": name == "Robber"})
+    playoffs = playoff_lines(confs, league, week)
+    if playoffs:
+        playoffs[0][0]["gotw"] = True
+        out.insert(0, {"name": "Playoffs", **prose.get("Playoffs", {"headline": f"Week {week} playoff results",
+                                                                    "paragraphs": []}),
+                       "games": playoffs, "robber": False})
     # Game of the week: the most important league game in league-play weeks, otherwise the most
     # important conference game. Each conference's top game is otherwise its Spotlight.
     ranked = lambda g: "lr" in g[0] and "lr" in g[1]
-    pool = [g for L in out if not L["robber"] and (L["name"] == "League" or not league_games)
+    pool = [g for L in out if not L["robber"] and L["name"] != "Playoffs" and (L["name"] == "League" or not league_games)
             for g in L["games"] if ranked(g)]
-    if pool:
+    if pool and not playoffs:
         min(pool, key=lambda g: (g[0]["lr"] + g[1]["lr"], g[0]["lr"]))[0]["gotw"] = True
     for L in out:
         top = L["games"][0] if L["games"] else None
-        if L["name"] not in ("League", "Robber") and top and ranked(top) and not top[0].get("gotw"):
+        if L["name"] not in ("Playoffs", "League", "Robber") and top and ranked(top) and not top[0].get("gotw"):
             top[0]["spot"] = True
     # League play first; before it starts, the conference holding the game of the week goes first.
-    out.sort(key=lambda L: (L["name"] != "League", L["robber"], not any(g[0].get("gotw") for g in L["games"])))
+    out.sort(key=lambda L: (L["name"] != "Playoffs", L["name"] != "League", L["robber"], not any(g[0].get("gotw") for g in L["games"])))
     return {"week": week, "leagues": out}
 
 
@@ -739,6 +769,7 @@ def compute():
         t["conf"] = "Robber"
     add_all_play(rob_teams)
 
+    league = league_season(confs)
     data = {
         "season": STATE["season"], "week_now": WEEK_NOW, "done": DONE,
         "built": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
@@ -747,7 +778,7 @@ def compute():
         "cross": cross, "conf_ppg": {n: round(sum(t["ppg"] for t in pool if t["conf"] == n) / 10, 2) for n in names},
         "awards": awards(pool, DONE[-1]) if DONE else [],
         # Every finished week, newest first, so past recaps stay readable on the site.
-        "recaps": [recap([(CONFERENCES[lid], lg) for lid, lg in confs.items()] + [("Robber", rob)], confs, rob, w)
+        "recaps": [recap([(CONFERENCES[lid], lg) for lid, lg in confs.items()] + [("Robber", rob)], confs, rob, w, league)
                    for w in reversed(DONE)],
         "upcoming": {CONFERENCES[lid]: upcoming(lg) for lid, lg in confs.items()},
         "records": build_records(),
@@ -765,8 +796,8 @@ def compute():
             R["leagues"].append({"name": "Guillotine", "headline": prose.get("headline", f"{out_name} gets the chop"),
                                  "paragraphs": prose.get("paragraphs", []), "games": [], "robber": False,
                                  "guillotine": gw})
-    data["league"] = league_season(confs)
-    data["preview"] = preview(confs, rob)
+    data["league"] = league
+    data["preview"] = preview(confs, rob, league)
     data["preview"]["lineups"] = preview_lineups({**confs, ROBBER: rob}, WEEK_NOW)
     data["robber"]["waiver_rule"] = robber_waivers(rob)
     data["commish"] = commissioner([(CONFERENCES[lid], lg) for lid, lg in confs.items()] + [("Robber", rob)],
