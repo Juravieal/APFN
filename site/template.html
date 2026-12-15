@@ -200,7 +200,6 @@ nav.tabs button.locked::after { content: ""; display: inline-block; width: 9px; 
 details.season { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
 details.season > summary { cursor: pointer; padding: 10px 14px; font-weight: 600; }
 details.season > div { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; }
-tr.cut16 td { border-bottom: 2px dotted var(--fg3); }
 .gotw { background: var(--loot-soft); }
 /* ---- APFN Pro League banner: the league's steel-and-gold shields ---- */
 .hero { --gold: #e2c15a; position: relative; overflow: hidden; isolation: isolate; color: #fff; padding: 22px 16px 20px;
@@ -576,7 +575,7 @@ function renderPreview() {
   const shield = n => ({ Armadillo: "armadillo", Grizzly: "grizzly" }[n]);
   const head = (img, eyebrow, title, note) => `<div class="kicker">${img ? `<img class="crest-sm" src="img/art/${img}-shield.webp" alt="">` : ""}<div class="txt"><span class="eyebrow">${eyebrow}</span><h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ""}</div></div>`;
   const playoffs = P.playoffs.length ? `<article class="story">${head("league", `Pro League · week ${P.week}`, "Playoffs",
-      "The league tournament. Your score this week is your playoff score, and the higher score advances. Seeds 1–8 play for the title, 9–16 in the consolation bracket.")}
+      "The league tournament. Your score this week is your playoff score, and the higher score advances. Seeds 1–8 play for the title.")}
       ${matchupTable(P.playoffs, "playoffs")}</article>` : "";
   const league = P.league.length ? `<article class="story">${head("league", "Pro League · week " + P.league_week,
       P.league_week === P.week ? "League play" : `League play starts week ${P.league_week}`,
@@ -674,19 +673,19 @@ function leagueBlock() {
   const L = D.league, rec = r => `${r.w}–${r.l}${r.t ? "–" + r.t : ""}`;
   const who = k => `<span class="tn">${esc(T[k].team)}</span> <span class="vs">${esc(T[k].manager)}</span>`;
   const table = `<div class="scroll"><table><thead><tr><th>#</th><th>Team</th><th>Conf</th><th>League record</th><th class="r">PF</th><th>Conference record</th></tr></thead>
-    <tbody>${L.table.map(t => `<tr class="${t.rank === 8 ? "cut" : t.rank === 16 ? "cut16" : ""}"><td class="rank">${t.rank}</td><td>${team(t.key)}</td><td><span class="chip">${esc(T[t.key].conf)}</span></td><td>${rec(t)}</td><td class="r">${f1(t.pf)}</td><td>${rec(t.conf_record)}</td></tr>`).join("")}</tbody></table></div>`;
+    <tbody>${L.table.map(t => `<tr class="${t.rank === 8 ? "cut" : ""}"><td class="rank">${t.rank}</td><td>${team(t.key)}</td><td><span class="chip">${esc(T[t.key].conf)}</span></td><td>${rec(t)}</td><td class="r">${f1(t.pf)}</td><td>${rec(t.conf_record)}</td></tr>`).join("")}</tbody></table></div>`;
   const G = L.week_games;
   const po = L.title.some(r => r.week === G.week);
   const games = G.games.length ? `<div class="block"><h3>Week ${G.week} games, by importance</h3><p class="note">Ranked by the two teams' combined league rank, lowest first${L.has_schedule ? "; cross-conference league games come first in weeks 5–14" : ""}.</p><div class="list"><ul class="plain">${G.games.map((g, i) => `<li class="${i === 0 && !po ? "gotw" : ""}"><div>${i === 0 && !po ? '<span class="chip loot">Game of the week</span> ' : ""}<span class="chip">${esc(g.kind)}</span><br>#${g.a_rank} <b class="tn">${esc(T[g.a].team)}</b> v #${g.b_rank} <b class="tn">${esc(T[g.b].team)}</b><br><span class="vs">${esc(T[g.a].manager)} v ${esc(T[g.b].manager)}</span></div><div class="vs num">${g.a_rank + g.b_rank}</div></li>`).join("")}</ul></div></div>` : "";
-  const brackets = L.title.length ? `<div class="block"><div class="banner-ribbon">Playoffs</div>${bracketView(L.title, who)}</div><div class="block"><div class="silver-label">Consolation</div>${bracketView(L.consolation, who)}</div>` : "";
+  const brackets = L.title.length ? `<div class="block"><div class="banner-ribbon">Playoffs</div>${bracketView(L.title, who)}</div>` : "";
   const champ = L.champion ? `<div class="tile"><span class="k">${D.season} league champion</span><span class="v tn">${esc(T[L.champion].team)}</span><span class="s">${esc(T[L.champion].manager)}</span></div>` : "";
   return `<div class="block"><h2>League table</h2>${champ}
-    <p class="note">All 20 teams together, by wins then points for${L.has_schedule ? ", counting the cross-conference league games from week 5" : ""}. After week 14 the top 8 (above the dashed line) play for the league title and 9–16 (above the dotted line) play the consolation bracket, in weeks 15–17.${L.provisional ? " Seeds are as things stand." : ""}</p>
+    <p class="note">All 20 teams together, by wins then points for${L.has_schedule ? ", counting the cross-conference league games from week 5" : ""}. After week 14 the top 8 (above the dashed line) play for the league title in weeks 15–17.${L.provisional ? " Seeds are as things stand." : ""}</p>
     ${table}</div>${games}${brackets}`;
 }
 function pastTournaments() {
   const R = D.records, who = id => esc(R.names[id] || "Vacant team");
-  return `<div class="block"><h2>League tournaments</h2><p class="note">The top 8 in the combined table after week 14 play for the league title; 9–16 play the consolation bracket. Brackets are rebuilt from Sleeper scores, and the champion matches the league's own records every year. 2024 uses the league's published seeding.</p>
+  return `<div class="block"><h2>League tournaments</h2><p class="note">The top 8 in the combined table after week 14 play for the league title; through 2025, 9–16 played a consolation bracket. Brackets are rebuilt from Sleeper scores, and the champion matches the league's own records every year. 2024 uses the league's published seeding.</p>
     ${R.tournaments.map(t => `<details class="season"><summary>Season ${t.season - 2020} · ${t.season} · champion ${who(t.champion)}</summary><div>
       <div class="banner-ribbon">Playoffs</div>${bracketView(t.title, who)}<div class="silver-label">Consolation</div>${bracketView(t.consolation, who)}
       <p class="vs">${t.official_seeds ? "Seeded from the league's published table." : "Seeds rebuilt from Sleeper records: wins, then points for, through week 14."}</p></div></details>`).join("")}</div>`;

@@ -48,9 +48,9 @@ def past_tournaments(alias, names, official):
             key_of = {names.get(t["owner"], "").lower(): k for k, t in teams.items()}
             fixed = [key_of[n.lower()] for n in seeds if n.lower() in key_of]
             fixed += [k for k in tournament.standings(teams, tournament.SEED_WEEK) if k not in fixed]
-            result = tournament.season(teams, 17, order=fixed)
+            result = tournament.season(teams, 17, season, order=fixed)
         else:
-            result = tournament.season(teams, 17)
+            result = tournament.season(teams, 17, season)
         owner = lambda k: teams[k]["owner"]
         swap = lambda g: {**g, "hi": owner(g["hi"]), "lo": owner(g["lo"]),
                           "winner": owner(g["winner"]) if g["winner"] else None,

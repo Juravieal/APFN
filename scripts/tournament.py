@@ -5,8 +5,11 @@ Rules, as the commissioner runs them by hand:
   score counts once toward points for, even in weeks with two games.
 - From 2026, weeks 5-14 add a second, cross-conference "league game" each week
   (content/league-schedule-<season>.json). It counts only in the league table.
-- After week 14, seeds 1-8 play for the title and seeds 9-16 play a consolation bracket,
-  in weeks 15 (round 1), 16 (round 2) and 17 (finals). Seeds 17-20 finish in table order.
+- After week 14, seeds 1-8 play for the title in weeks 15 (round 1), 16 (round 2) and
+  17 (finals).
+- Through 2025, seeds 9-16 also played a consolation bracket in the same weeks and seeds
+  17-20 finished in table order. From 2026 there is no consolation bracket; a last chance
+  qualifier is to replace it, with rules still to come.
 - Each round the highest remaining seed plays the lowest remaining seed, and the higher
   score advances. Round 1 losers play for 5th-8th (or 13th-16th) in week 16, the two
   higher seeds for the upper place; round 2 losers play for 3rd (or 11th) in week 17.
@@ -19,6 +22,7 @@ from collections import defaultdict
 
 SEED_WEEK = 14
 ROUNDS = (15, 16, 17)
+LAST_CONSOLATION_SEASON = 2025
 
 
 def new_team():
@@ -119,8 +123,8 @@ def eight_team(teams, seeded, seed_of, weeks_done, top_place, names):
     return {"rounds": rounds, "places": places}
 
 
-def season(teams, weeks_done, schedule=None, order=None):
-    """League table, this week's league games, and both brackets as far as they can be settled.
+def season(teams, weeks_done, year, schedule=None, order=None):
+    """League table, this week's league games, and the brackets as far as they can be settled.
     order: a fixed seed order (the commissioner's published table) instead of the rebuilt one."""
     if schedule:
         add_league_games(teams, schedule)
@@ -129,10 +133,12 @@ def season(teams, weeks_done, schedule=None, order=None):
     seed_of = {k: i + 1 for i, k in enumerate(order)}
     title = eight_team(teams, order[:8], seed_of, weeks_done, 1,
                        ("Round 1", "Semifinal", "League championship"))
-    consolation = eight_team(teams, order[8:16], seed_of, weeks_done, 9,
-                             ("Consolation round 1", "Consolation semifinal", "Consolation final"))
+    consolation = {"rounds": [], "places": {}}
+    if year <= LAST_CONSOLATION_SEASON:
+        consolation = eight_team(teams, order[8:16], seed_of, weeks_done, 9,
+                                 ("Consolation round 1", "Consolation semifinal", "Consolation final"))
     places = {**title["places"], **consolation["places"]}
-    if weeks_done >= ROUNDS[-1]:
+    if weeks_done >= ROUNDS[-1] and year <= LAST_CONSOLATION_SEASON:
         places.update({k: seed_of[k] for k in order[16:]})
     champion = next((k for k, p in places.items() if p == 1), None)
     # Current league table (all games to date, not frozen at week 14) for ranking this week's games.

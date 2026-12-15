@@ -234,8 +234,8 @@ def ranks_entering(week, confs, rob):
 
 
 def playoff_games(league, week):
-    """This week's games in the league tournament: the championship bracket, then consolation,
-    each with its round's main game first. Empty outside weeks 15-17."""
+    """This week's games in the league tournament: the championship bracket, then consolation
+    (empty from 2026), each with its round's main game first. Empty outside weeks 15-17."""
     return [dict(g, bracket=name) for name, key in (("championship", "title"), ("consolation", "consolation"))
             for r in league[key] if r["week"] == week for g in r["games"]]
 
@@ -668,7 +668,7 @@ def league_season(confs):
     if unknown:
         print("league schedule: unknown managers", sorted(set(unknown)))
     done = DONE[-1] if DONE else 0
-    result = tournament.season(teams, done, schedule)
+    result = tournament.season(teams, done, int(STATE["season"]), schedule)
     result["has_schedule"] = bool(schedule)
     # Every game this week, ranked by the commissioner's rule (sum of league ranks, ties to the
     # higher-ranked team). Cross-conference league games come first once they start.
