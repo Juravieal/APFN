@@ -118,6 +118,37 @@ def best_lineup(players, slots, key):
     return lineup
 
 
+def playoff_opponent(d, league, rid):
+    """My opponent's roster_id from the bracket in a playoff week, else None. The bracket is
+    settled before Sleeper moves its matchup pairs over to the new round."""
+    start = league["settings"].get("playoff_week_start") or 99
+    if WEEK < start:
+        return None
+    for name in ("winners_bracket", "losers_bracket"):
+        games = {g["m"]: g for g in load(f"{d}/{name}.json")}
+
+        def side(g, t):
+            if g.get(t):
+                return g[t]
+            (how, m), = (g.get(t + "_from") or {"w": None}).items()
+            if m is None:
+                return None
+            prior = games[m]
+            pts = {x["roster_id"]: x.get("points") or 0 for x in load(f"{d}/matchups_{start + prior['r'] - 1:02d}.json")}
+            pair = [side(prior, "t1"), side(prior, "t2")]
+            if None in pair:
+                return None
+            pair.sort(key=lambda r: -pts.get(r, 0))
+            return pair[0] if how == "w" else pair[1]
+
+        for g in games.values():
+            if g["r"] == WEEK - start + 1:
+                pair = [side(g, "t1"), side(g, "t2")]
+                if rid in pair:
+                    return pair[1 - pair.index(rid)]
+    return None
+
+
 def advise(lid):
     d = f"leagues/{lid}"
     league = load(f"{d}/league.json")
@@ -142,7 +173,11 @@ def advise(lid):
 
     matchups = load(f"{d}/matchups_{WEEK:02d}.json")
     my_m = next(m for m in matchups if m["roster_id"] == mine["roster_id"])
-    opp_m = next((m for m in matchups if m["matchup_id"] == my_m["matchup_id"] and m["roster_id"] != mine["roster_id"]), None)
+    opp_m = next((m for m in matchups if my_m["matchup_id"] is not None and m["matchup_id"] == my_m["matchup_id"]
+                  and m["roster_id"] != mine["roster_id"]), None)
+    bracket_rid = playoff_opponent(d, league, mine["roster_id"])
+    if bracket_rid:
+        opp_m = next(m for m in matchups if m["roster_id"] == bracket_rid)
     opp_r = next((r for r in rosters if opp_m and r["roster_id"] == opp_m["roster_id"]), None)
     opp_players = [P(pid) for pid in (opp_r["players"] if opp_r else [])]
     opp_best = best_lineup([p for p in opp_players if p["id"] not in set(opp_r.get("reserve") or [])], slots, "start") if opp_r else []
