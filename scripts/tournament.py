@@ -8,8 +8,13 @@ Rules, as the commissioner runs them by hand:
 - After week 14, seeds 1-8 play for the title in weeks 15 (round 1), 16 (round 2) and
   17 (finals).
 - Through 2025, seeds 9-16 also played a consolation bracket in the same weeks and seeds
-  17-20 finished in table order. From 2026 there is no consolation bracket; a last chance
-  qualifier is to replace it, with rules still to come.
+  17-20 finished in table order.
+- From 2026 there is no consolation bracket, and the top 8 of the table are locked after
+  week 14, in seed order with their week-14 records. Places 9-20 keep counting every game
+  through week 16 (but cannot pass 8th). That table decides who keeps a spot for next
+  season: the eight playoff teams keep theirs; of the other twelve,
+  places 9-16 play a last chance qualifier in week 17 alone (9v16, 10v15, 11v14, 12v13;
+  winners keep their spot), and places 17-20 lose theirs without a game.
 - Each round the highest remaining seed plays the lowest remaining seed, and the higher
   score advances. Round 1 losers play for 5th-8th (or 13th-16th) in week 16, the two
   higher seeds for the upper place; round 2 losers play for 3rd (or 11th) in week 17.
@@ -22,6 +27,7 @@ from collections import defaultdict
 
 SEED_WEEK = 14
 ROUNDS = (15, 16, 17)
+LCQ_WEEK = 17
 LAST_CONSOLATION_SEASON = 2025
 
 
@@ -80,6 +86,17 @@ def standings(teams, through):
     return sorted(teams, key=key)
 
 
+def league_table(teams, weeks_done, year, seeds=None):
+    """(keys in table order, {key: the week its record is counted through}).
+    seeds: the top 8 if the commissioner published them, else rebuilt from the week-14 table."""
+    if year <= LAST_CONSOLATION_SEASON or weeks_done <= SEED_WEEK:
+        return standings(teams, weeks_done), dict.fromkeys(teams, weeks_done)
+    top = (seeds or standings(teams, SEED_WEEK))[:8]
+    cap = min(weeks_done, LCQ_WEEK - 1)
+    order = top + [k for k in standings(teams, cap) if k not in top]
+    return order, {k: SEED_WEEK if k in top else cap for k in order}
+
+
 def order_games(games, rank):
     """Game-of-the-week order: lowest rank sum first, ties to the higher-ranked team."""
     return sorted(games, key=lambda g: (rank[g[0]] + rank[g[1]], min(rank[g[0]], rank[g[1]])))
@@ -123,6 +140,29 @@ def eight_team(teams, seeded, seed_of, weeks_done, top_place, names):
     return {"rounds": rounds, "places": places}
 
 
+def qualifier(teams, weeks_done, playoff_keys):
+    """The last chance qualifier. The field and places are as things stand until week 16 is final.
+    status: 'yes' has a spot next season, 'lcq' still has to play for it, 'no' does not."""
+    final = weeks_done >= LCQ_WEEK - 1
+    rest = [k for k in standings(teams, min(weeks_done, LCQ_WEEK - 1)) if k not in playoff_keys]
+    place = {k: len(playoff_keys) + i + 1 for i, k in enumerate(rest)}
+    status = {k: "yes" for k in playoff_keys}
+    games = []
+    for i in range(4):
+        hi, lo = rest[i], rest[7 - i]
+        g = {"label": "Last chance qualifier", "week": LCQ_WEEK, "hi": hi, "lo": lo,
+             "hi_seed": place[hi], "lo_seed": place[lo], "hi_pts": None, "lo_pts": None, "winner": None, "loser": None}
+        status[hi] = status[lo] = "lcq"
+        if weeks_done >= LCQ_WEEK:
+            hp, lp = teams[hi]["points"].get(LCQ_WEEK, 0), teams[lo]["points"].get(LCQ_WEEK, 0)
+            g.update(hi_pts=hp, lo_pts=lp, winner=hi if hp >= lp else lo, loser=lo if hp >= lp else hi)
+            status[g["winner"]], status[g["loser"]] = "yes", "no"
+        games.append(g)
+    cut = rest[8:]
+    status.update({k: "no" for k in cut})
+    return {"week": LCQ_WEEK, "final": final, "games": games, "cut": cut, "status": status}
+
+
 def season(teams, weeks_done, year, schedule=None, order=None):
     """League table, this week's league games, and the brackets as far as they can be settled.
     order: a fixed seed order (the commissioner's published table) instead of the rebuilt one."""
@@ -141,20 +181,25 @@ def season(teams, weeks_done, year, schedule=None, order=None):
     if weeks_done >= ROUNDS[-1] and year <= LAST_CONSOLATION_SEASON:
         places.update({k: seed_of[k] for k in order[16:]})
     champion = next((k for k, p in places.items() if p == 1), None)
-    # Current league table (all games to date, not frozen at week 14) for ranking this week's games.
-    live_order = standings(teams, weeks_done)
+    # Ranks for this week's games follow the table: all games to date through 2025; from 2026
+    # the top 8 are locked after week 14 and everyone else after week 16.
+    live_order, through_for = league_table(teams, weeks_done, year, order)
+    lcq = None
+    if year > LAST_CONSOLATION_SEASON and weeks_done >= SEED_WEEK:
+        lcq = qualifier(teams, weeks_done, order[:8])
     rank = {k: i + 1 for i, k in enumerate(live_order)}
     week_next = weeks_done + 1
     upcoming = order_games([tuple(g) for g in (schedule or {}).get(week_next, [])], rank)
     return {
         "provisional": weeks_done < SEED_WEEK, "through": through,
-        "table": [{"key": k, "rank": rank[k], **record(teams[k], weeks_done),
+        "table": [{"key": k, "rank": rank[k], **record(teams[k], through_for[k]),
+                   **({"s7": lcq["status"][k], "cut": k in lcq["cut"]} if lcq else {}),
                    "conf_record": record({"points": teams[k]["points"],
-                                          "games": [g for g in teams[k]["games"] if g[2] == "conference"]}, weeks_done)}
+                                          "games": [g for g in teams[k]["games"] if g[2] == "conference"]}, through_for[k])}
                   for k in live_order],
         "seeds": [{"key": k, "seed": seed_of[k], **record(teams[k], through)} for k in order],
         "title": title["rounds"], "consolation": consolation["rounds"],
-        "places": places, "champion": champion,
+        "places": places, "champion": champion, "lcq": lcq,
         "league_games": {"week": week_next, "games": [{"a": a, "b": b, "a_rank": rank[a], "b_rank": rank[b]}
                                                       for a, b in upcoming]},
     }

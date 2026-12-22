@@ -72,6 +72,10 @@ tr:last-child td { border-bottom: 0; }
 td.r, th.r { text-align: right; }
 td.rank { font: 700 20px var(--display); color: var(--fg2); width: 1%; }
 tr.cut td { border-bottom: 2px dashed var(--fg3); }
+tr.cut16 td { border-bottom: 2px dotted var(--fg3); }
+/* places that lose their spot without a game */
+tr.nospot td { background: repeating-linear-gradient(135deg, transparent 0 7px, rgba(128, 128, 128, .28) 7px 11px); }
+td.s7, th.s7 { text-align: center; white-space: nowrap; }
 .team { display: flex; flex-direction: column; min-width: 170px; white-space: normal; }
 .team b { font-weight: 700; color: var(--accent); overflow-wrap: break-word; }
 /* Team name is the focus (bold gold), the Sleeper username sits under it in grey. */
@@ -470,9 +474,9 @@ function gameScores(L, g) {
     <td class="who">${teamWho(s.team, po || L.name === "League")}</td>
     <td class="pts num ${won ? "won" : "lost"}">${f2(s.pts)}</td><td class="top">${esc(s.star)} ${f1(s.star_pts)}</td></tr>`;
   return `<div class="finals">${po ? `<div class="${g[0].gotw ? "gotw-bar" : "spot-bar"}">${g[0].gotw ? "★ " : ""}${esc(g[0].label)}</div>` : g[0].gotw ? `<div class="gotw-bar">★ Game of the week ★</div>` : g[0].spot ? `<div class="spot-bar">Conference spotlight</div>` : ""}<div class="scroll"><table>
-    <thead><tr><th class="lr">${po ? "Seed" : robber ? "Rank" : "League"}</th>${robber || po ? "" : `<th class="cr">Conf</th>`}<th>Team</th><th class="r">Score</th><th class="top">Top scorer</th></tr></thead>
+    <thead><tr><th class="lr">${po ? (g[0].lcq ? "Place" : "Seed") : robber ? "Rank" : "League"}</th>${robber || po ? "" : `<th class="cr">Conf</th>`}<th>Team</th><th class="r">Score</th><th class="top">Top scorer</th></tr></thead>
     <tbody>${row(g[0], win === 0)}${row(g[1], win === 1)}</tbody>
-    <caption>${po ? "Playoff seed, set after week 14." : g[0].lr == null ? "No standings yet in week 1." : g[0].pre ? "Preseason <b>league rank</b> and <i>conference rank</i>, from last season's points." : robber ? "Robber League rank going into the week." : "<b>League rank</b> and <i>conference rank</i> going into the week."}</caption>
+    <caption>${po ? (g[0].lcq ? "League table place after week 16. The winner keeps a spot for Season 7." : "Playoff seed, set after week 14.") : g[0].lr == null ? "No standings yet in week 1." : g[0].pre ? "Preseason <b>league rank</b> and <i>conference rank</i>, from last season's points." : robber ? "Robber League rank going into the week." : "<b>League rank</b> and <i>conference rank</i> going into the week."}</caption>
   </table></div></div>`;
 }
 
@@ -499,12 +503,12 @@ function recapGames(L) {
 function matchupTable(games, kind, lineups = true) {
   // kind: "league" (league record), "conference" (conference record), "robber" (one rank),
   // "playoffs" (seed and league record, each game headed by its round)
-  const robber = kind === "robber", po = kind === "playoffs", cols = robber || po ? 3 : 4;
+  const robber = kind === "robber", po = kind === "playoffs" || kind === "lcq", cols = robber || po ? 3 : 4;
   const row = s => `<tr><td class="lr">${po ? s.seed : s.lr ?? ""}</td>${robber || po ? "" : `<td class="cr">${s.cr ?? ""}</td>`}
     <td class="who">${teamWho(s.key, po || kind === "league")}</td>
     <td class="pts num">${esc(kind === "conference" ? s.crec : s.lrec)}</td></tr>`;
   return `<div class="finals"><div class="scroll"><table>
-    <thead><tr><th class="lr">${po ? "Seed" : robber ? "Rank" : "League"}</th>${robber || po ? "" : `<th class="cr">Conf</th>`}<th>Team</th><th class="r">${kind === "conference" ? "Conf record" : "Record"}</th></tr></thead>
+    <thead><tr><th class="lr">${po ? (kind === "lcq" ? "Place" : "Seed") : robber ? "Rank" : "League"}</th>${robber || po ? "" : `<th class="cr">Conf</th>`}<th>Team</th><th class="r">${kind === "conference" ? "Conf record" : "Record"}</th></tr></thead>
     ${games.map(g => `<tbody>${po ? `<tr class="${g[0].gotw ? "gotw-row" : "spot-row"}"><td colspan="${cols}">${g[0].gotw ? "★ " : ""}${esc(g[0].label)}</td></tr>` : g[0].gotw ? `<tr class="gotw-row"><td colspan="${cols}">★ Game of the week ★</td></tr>` : g[0].spot ? `<tr class="spot-row"><td colspan="${cols}">Conference spotlight</td></tr>` : ""}${row(g[0])}${row(g[1])}${lineups ? lineupRow(g, cols) : ""}</tbody>`).join("")}
   </table></div></div>`;
 }
@@ -577,6 +581,9 @@ function renderPreview() {
   const playoffs = P.playoffs.length ? `<article class="story">${head("league", `Pro League · week ${P.week}`, "Playoffs",
       "The league tournament. Your score this week is your playoff score, and the higher score advances. Seeds 1–8 play for the title.")}
       ${matchupTable(P.playoffs, "playoffs")}</article>` : "";
+  const lcq = P.lcq.length ? `<article class="story">${head("league", `Pro League · week ${P.week}`, "Last chance qualifier",
+      "Win and you keep your spot for Season 7. Lose and you do not. Places 17–20 get no game.")}
+      ${matchupTable(P.lcq, "lcq")}</article>` : "";
   const league = P.league.length ? `<article class="story">${head("league", "Pro League · week " + P.league_week,
       P.league_week === P.week ? "League play" : `League play starts week ${P.league_week}`,
       P.league_week === P.week
@@ -592,7 +599,7 @@ function renderPreview() {
     <tbody>${G.block.slice(0, 5).map((b, i) => `<tr class="${i === 0 ? "chopped" : ""}"><td class="lr">${G.alive - i}</td>${gWho(b.team)}<td class="r num"><b>${f2(b.total)}</b></td><td class="r num">${i === 0 ? chip("down", "On the block") : "+" + f2(b.cushion)}</td></tr>`).join("")}</tbody>
     <caption>The bottom five by season points. Full table in the Guillotine tab.</caption></table></div></div></article>` : "";
   // League play leads in the weeks it is played; before it starts, the look ahead goes last.
-  const body = playoffs + (P.league_week === P.week ? league + confs + robber + g : confs + robber + g + league);
+  const body = playoffs + lcq + (P.league_week === P.week ? league + confs + robber + g : confs + robber + g + league);
   el.innerHTML = `<p class="note">Week ${P.week} matchups, ranked by importance. <b>League rank</b> and <i>conference rank</i> are as things stand going into the week.</p>${body}`;
 }
 
@@ -672,16 +679,19 @@ function bracketView(rounds, who) {
 function leagueBlock() {
   const L = D.league, rec = r => `${r.w}–${r.l}${r.t ? "–" + r.t : ""}`;
   const who = k => `<span class="tn">${esc(T[k].team)}</span> <span class="vs">${esc(T[k].manager)}</span>`;
-  const table = `<div class="scroll"><table><thead><tr><th>#</th><th>Team</th><th>Conf</th><th>League record</th><th class="r">PF</th><th>Conference record</th></tr></thead>
-    <tbody>${L.table.map(t => `<tr class="${t.rank === 8 ? "cut" : ""}"><td class="rank">${t.rank}</td><td>${team(t.key)}</td><td><span class="chip">${esc(T[t.key].conf)}</span></td><td>${rec(t)}</td><td class="r">${f1(t.pf)}</td><td>${rec(t.conf_record)}</td></tr>`).join("")}</tbody></table></div>`;
+  const Q = L.lcq, s7 = { yes: `<span role="img" aria-label="has a spot">🏈</span>`, lcq: `<span class="chip">LCQ</span>`, no: "" };
+  const table = `<div class="scroll"><table><thead><tr><th>#</th><th>Team</th><th>Conf</th><th>League record</th><th class="r">PF</th><th>Conference record</th>${Q ? `<th class="s7">S7 Eligibility</th>` : ""}</tr></thead>
+    <tbody>${L.table.map(t => `<tr class="${t.rank === 8 ? "cut" : t.rank === 16 && Q ? "cut16" : ""}${t.cut ? " nospot" : ""}"><td class="rank">${t.rank}</td><td>${team(t.key)}</td><td><span class="chip">${esc(T[t.key].conf)}</span></td><td>${rec(t)}</td><td class="r">${f1(t.pf)}</td><td>${rec(t.conf_record)}</td>${Q ? `<td class="s7">${s7[t.s7]}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
   const G = L.week_games;
   const po = L.title.some(r => r.week === G.week);
   const games = G.games.length ? `<div class="block"><h3>Week ${G.week} games, by importance</h3><p class="note">Ranked by the two teams' combined league rank, lowest first${L.has_schedule ? "; cross-conference league games come first in weeks 5–14" : ""}.</p><div class="list"><ul class="plain">${G.games.map((g, i) => `<li class="${i === 0 && !po ? "gotw" : ""}"><div>${i === 0 && !po ? '<span class="chip loot">Game of the week</span> ' : ""}<span class="chip">${esc(g.kind)}</span><br>#${g.a_rank} <b class="tn">${esc(T[g.a].team)}</b> v #${g.b_rank} <b class="tn">${esc(T[g.b].team)}</b><br><span class="vs">${esc(T[g.a].manager)} v ${esc(T[g.b].manager)}</span></div><div class="vs num">${g.a_rank + g.b_rank}</div></li>`).join("")}</ul></div></div>` : "";
   const brackets = L.title.length ? `<div class="block"><div class="banner-ribbon">Playoffs</div>${bracketView(L.title, who)}</div>` : "";
+  const qualifier = Q ? `<div class="block"><div class="silver-label">Last chance qualifier</div><p class="note">Week 17 only, places 9–16 after week 16: the winner keeps a spot for Season 7.${Q.final ? "" : " Matchups are as things stand."}</p>${bracketView([{ week: Q.week, games: Q.games }], who)}</div>` : "";
   const champ = L.champion ? `<div class="tile"><span class="k">${D.season} league champion</span><span class="v tn">${esc(T[L.champion].team)}</span><span class="s">${esc(T[L.champion].manager)}</span></div>` : "";
   return `<div class="block"><h2>League table</h2>${champ}
-    <p class="note">All 20 teams together, by wins then points for${L.has_schedule ? ", counting the cross-conference league games from week 5" : ""}. After week 14 the top 8 (above the dashed line) play for the league title in weeks 15–17.${L.provisional ? " Seeds are as things stand." : ""}</p>
-    ${table}</div>${games}${brackets}`;
+    <p class="note">All 20 teams together, by wins then points for${L.has_schedule ? ", counting the cross-conference league games from week 5" : ""}. After week 14 the top 8 (above the dashed line) play for the league title in weeks 15–17.${L.provisional ? " Seeds are as things stand." : Q ? " The top 8 are locked in seed order with their week-14 records; places 9–20 keep counting games through week 16." : ""}</p>${Q ? `
+    <p class="note"><b>S7 Eligibility.</b> 🏈 has a spot for Season 7. <b>LCQ</b> (places 9–16) plays for one in the week 17 last chance qualifier. The striped places, 17–20, lose their spot and get no game.${Q.final ? "" : " Places are as things stand until week 16 is final."}</p>` : ""}
+    ${table}</div>${games}${brackets}${qualifier}`;
 }
 function pastTournaments() {
   const R = D.records, who = id => esc(R.names[id] || "Vacant team");

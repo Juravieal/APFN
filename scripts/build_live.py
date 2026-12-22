@@ -22,8 +22,9 @@ def this_weeks_league_games():
     otherwise the scheduled league games, already in game-of-the-week order."""
     week = build_site.WEEK_NOW
     league = build_site.league_season({lid: build_site.load_league(lid) for lid in build_site.CONFERENCES})
-    games = [{"label": g["label"], "a": g["hi"], "b": g["lo"], "a_tag": f"#{g['hi_seed']} seed", "b_tag": f"#{g['lo_seed']} seed"}
-             for r in league["title"] + league["consolation"] if r["week"] == week for g in r["games"]]
+    games = [{"label": g["label"], "a": g["hi"], "b": g["lo"],
+              **{t: f"#{g[s]} {'place' if g['bracket'] == 'lcq' else 'seed'}" for t, s in (("a_tag", "hi_seed"), ("b_tag", "lo_seed"))}}
+             for g in build_site.playoff_games(league, week)]
     if not games and league["league_games"]["week"] == week:
         games = [{"label": "Game of the week" if i == 0 else "League game", "a": g["a"], "b": g["b"],
                   "a_tag": f"#{g['a_rank']}", "b_tag": f"#{g['b_rank']}"}

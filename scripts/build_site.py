@@ -220,8 +220,9 @@ def ranks_entering(week, confs, rob):
                             {w: load(f"leagues/{lid}/matchups_{w:02d}.json") for w in range(1, through + 1)})
     teams = tournament.teams_from_matchups([feed(lid, lg) for lid, lg in confs.items()])
     tournament.add_league_games(teams, {w: g for w, g in load_schedule(confs).items() if w <= through})
-    wl = lambda t: "{w}-{l}".format(**tournament.record(t, through)) + ("-{t}".format(**tournament.record(t, through)) if tournament.record(t, through)["t"] else "")
-    out = {k: {"lr": i + 1, "lrec": wl(teams[k])} for i, k in enumerate(tournament.standings(teams, through))}
+    wl = lambda t, to=through: "{w}-{l}".format(**tournament.record(t, to)) + ("-{t}".format(**tournament.record(t, to)) if tournament.record(t, to)["t"] else "")
+    order, to = tournament.league_table(teams, through, int(STATE["season"]))
+    out = {k: {"lr": i + 1, "lrec": wl(teams[k], to[k])} for i, k in enumerate(order)}
     for lid in confs:
         own = {k: {"points": t["points"], "games": [g for g in t["games"] if g[2] == "conference"]}
                for k, t in teams.items() if k.startswith(f"{lid}:")}
@@ -234,10 +235,15 @@ def ranks_entering(week, confs, rob):
 
 
 def playoff_games(league, week):
-    """This week's games in the league tournament: the championship bracket, then consolation
-    (empty from 2026), each with its round's main game first. Empty outside weeks 15-17."""
-    return [dict(g, bracket=name) for name, key in (("championship", "title"), ("consolation", "consolation"))
-            for r in league[key] if r["week"] == week for g in r["games"]]
+    """This week's postseason games: the championship bracket (main game first), then the
+    consolation (through 2025) or the last chance qualifier (from 2026, week 17). Empty
+    outside weeks 15-17."""
+    games = [dict(g, bracket=name) for name, key in (("championship", "title"), ("consolation", "consolation"))
+             for r in league[key] if r["week"] == week for g in r["games"]]
+    lcq = league.get("lcq")
+    if lcq and lcq["week"] == week and lcq["final"]:
+        games += [dict(g, bracket="lcq") for g in lcq["games"]]
+    return games
 
 
 def preview(confs, rob, league):
@@ -251,12 +257,14 @@ def preview(confs, rob, league):
         key=lambda g: (g[0].get("lr", 99) + g[1].get("lr", 99), g[0].get("lr", 99)))
     schedule = load_schedule(confs)
     league_week = next((w for w in sorted(schedule) if w >= week), None)
-    playoffs = [[{"key": g[side], "seed": g[side + "_seed"], "label": g["label"],
-                  "lrec": ranks.get(g[side], {}).get("lrec", "")} for side in ("hi", "lo")]
-                for g in playoff_games(league, week)]
+    rows = lambda g: [{"key": g[side], "seed": g[side + "_seed"], "label": g["label"],
+                       "lrec": ranks.get(g[side], {}).get("lrec", "")} for side in ("hi", "lo")]
+    playoffs = [rows(g) for g in playoff_games(league, week) if g["bracket"] != "lcq"]
+    lcq = [rows(g) for g in playoff_games(league, week) if g["bracket"] == "lcq"]
     out = {
         "week": week,
         "playoffs": playoffs,
+        "lcq": lcq,
         "league_week": league_week,
         "league": rank_sorted(schedule.get(league_week, [])) if league_week else [],
         "conferences": {CONFERENCES[lid]: rank_sorted(tuple(p) for p in upcoming(lg)) for lid, lg in confs.items()},
@@ -325,7 +333,8 @@ def league_lines(confs, week):
 
 def playoff_lines(confs, league, week):
     """Finished tournament games for a week, the higher seed first."""
-    return [[dict(week_score(confs, week, g[side]), seed=g[side + "_seed"], label=g["label"])
+    return [[dict(week_score(confs, week, g[side]), seed=g[side + "_seed"], label=g["label"],
+                  lcq=g["bracket"] == "lcq")
              for side in ("hi", "lo")] for g in playoff_games(league, week)]
 
 
