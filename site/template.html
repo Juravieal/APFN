@@ -679,7 +679,7 @@ function bracketView(rounds, who) {
 function leagueBlock() {
   const L = D.league, rec = r => `${r.w}–${r.l}${r.t ? "–" + r.t : ""}`;
   const who = k => `<span class="tn">${esc(T[k].team)}</span> <span class="vs">${esc(T[k].manager)}</span>`;
-  const Q = L.lcq, s7 = { yes: `<span role="img" aria-label="has a spot">🏈</span>`, lcq: `<span class="chip">LCQ</span>`, no: "" };
+  const Q = L.lcq, s7 = { yes: `<span role="img" aria-label="has a spot">🏈</span>`, lcq: `<span class="chip">LCQ</span>`, no: `<span role="img" aria-label="no spot">❌</span>` };
   const table = `<div class="scroll"><table><thead><tr><th>#</th><th>Team</th><th>Conf</th><th>League record</th><th class="r">PF</th><th>Conference record</th>${Q ? `<th class="s7">S7 Eligibility</th>` : ""}</tr></thead>
     <tbody>${L.table.map(t => `<tr class="${t.rank === 8 ? "cut" : t.rank === 16 && Q ? "cut16" : ""}${t.cut ? " nospot" : ""}"><td class="rank">${t.rank}</td><td>${team(t.key)}</td><td><span class="chip">${esc(T[t.key].conf)}</span></td><td>${rec(t)}</td><td class="r">${f1(t.pf)}</td><td>${rec(t.conf_record)}</td>${Q ? `<td class="s7">${s7[t.s7]}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
   const G = L.week_games;
@@ -690,7 +690,7 @@ function leagueBlock() {
   const champ = L.champion ? `<div class="tile"><span class="k">${D.season} league champion</span><span class="v tn">${esc(T[L.champion].team)}</span><span class="s">${esc(T[L.champion].manager)}</span></div>` : "";
   return `<div class="block"><h2>League table</h2>${champ}
     <p class="note">All 20 teams together, by wins then points for${L.has_schedule ? ", counting the cross-conference league games from week 5" : ""}. After week 14 the top 8 (above the dashed line) play for the league title in weeks 15–17.${L.provisional ? " Seeds are as things stand." : Q ? " The top 8 are locked in seed order with their week-14 records; places 9–20 keep counting games through week 16." : ""}</p>${Q ? `
-    <p class="note"><b>S7 Eligibility.</b> 🏈 has a spot for Season 7. <b>LCQ</b> (places 9–16) plays for one in the week 17 last chance qualifier. The striped places, 17–20, lose their spot and get no game.${Q.final ? "" : " Places are as things stand until week 16 is final."}</p>` : ""}
+    <p class="note"><b>S7 Eligibility.</b> 🏈 has a spot for Season 7. ${Q.final ? "<b>LCQ</b> (places 9–16) plays for one in the week 17 last chance qualifier. ❌ has no spot. The striped places, 17–20, get no game." : "<b>LCQ</b> can still reach the week 17 last chance qualifier (places 9–16 after week 16). ❌ is mathematically eliminated. The striped places, 17–20, are outside it as things stand until week 16 is final."}</p>` : ""}
     ${table}</div>${games}${brackets}${qualifier}`;
 }
 function pastTournaments() {

@@ -142,7 +142,8 @@ def eight_team(teams, seeded, seed_of, weeks_done, top_place, names):
 
 def qualifier(teams, weeks_done, playoff_keys):
     """The last chance qualifier. The field and places are as things stand until week 16 is final.
-    status: 'yes' has a spot next season, 'lcq' still has to play for it, 'no' does not."""
+    status: 'yes' has a spot next season, 'lcq' can still play (or is playing) for it, 'no' does not.
+    Before week 16 is final a team is 'no' only once it is mathematically eliminated."""
     final = weeks_done >= LCQ_WEEK - 1
     rest = [k for k in standings(teams, min(weeks_done, LCQ_WEEK - 1)) if k not in playoff_keys]
     place = {k: len(playoff_keys) + i + 1 for i, k in enumerate(rest)}
@@ -159,7 +160,15 @@ def qualifier(teams, weeks_done, playoff_keys):
             status[g["winner"]], status[g["loser"]] = "yes", "no"
         games.append(g)
     cut = rest[8:]
-    status.update({k: "no" for k in cut})
+    if final:
+        status.update({k: "no" for k in cut})
+    else:
+        # Out once 8 others already have more wins than it can reach. A tie in wins goes to points,
+        # which can always still be made up.
+        wins = {k: sum(v for w, v, _ in teams[k]["games"] if w <= weeks_done) for k in rest}
+        left = LCQ_WEEK - 1 - weeks_done
+        for k in rest:
+            status[k] = "no" if sum(wins[o] > wins[k] + left for o in rest if o != k) >= 8 else "lcq"
     return {"week": LCQ_WEEK, "final": final, "games": games, "cut": cut, "status": status}
 
 
