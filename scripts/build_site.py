@@ -4,6 +4,7 @@ Computes the cross-conference power rankings and the Robber League ledger,
 then injects the result into site/template.html as JSON.
 """
 import json
+import re
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,7 +23,16 @@ STEAL_FOLLOWUP_MS = 15 * 60 * 1000
 
 
 def load(rel):
-    return json.loads((RAW / rel).read_text(encoding="utf-8"))
+    data = json.loads((RAW / rel).read_text(encoding="utf-8"))
+    m = re.fullmatch(r"leagues/(\d+)/matchups_(\d+)\.json", rel)
+    path = ROOT / "content" / "added-games.json"
+    if m and m[1] in CONFERENCES and path.exists():
+        d = f"leagues/{m[1]}"
+        users = {u["user_id"]: u["display_name"] for u in load(f"{d}/users.json")}
+        names = {r["roster_id"]: users.get(r["owner_id"]) for r in load(f"{d}/rosters.json")}
+        tournament.pair_added_games(data, int(m[2]), load("state.json")["season"], names,
+                                    json.loads(path.read_text(encoding="utf-8")))
+    return data
 
 
 STATE = load("state.json")

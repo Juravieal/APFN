@@ -43,6 +43,18 @@ def add_result(teams, a, b, week, kind):
     teams[b]["games"].append((week, 1 if pb > pa else 0.5 if pa == pb else 0, kind))
 
 
+def pair_added_games(rows, week, season, name_of, added):
+    """Give a matchup_id to games the league scored itself (content/added-games.json), so they
+    count like any other conference game. name_of: {roster_id: Sleeper name}."""
+    by_name = {(name_of.get(m["roster_id"]) or "").lower(): m for m in rows}
+    for i, pair in enumerate(added.get(str(season), {}).get(str(week), [])):
+        sides = [by_name.get(n.lower()) for n in pair]
+        if all(sides) and all(m.get("matchup_id") is None for m in sides):
+            for m in sides:
+                m["matchup_id"] = 900 + i
+    return rows
+
+
 def teams_from_matchups(leagues):
     """leagues: iterable of (conference, owner_by_roster, {week: [matchup rows]}).
     Returns teams keyed 'Conference:roster_id' with weekly points and conference results."""

@@ -85,8 +85,11 @@ def build_records():
             if uid:
                 entries.append((uid, season, conf))
 
+        name_of = {r: names.get(o) for r, o in ((x["roster_id"], x["owner_id"]) for x in _load(d / "rosters.json"))}
+        added = _load(ROOT / "content" / "added-games.json") or {}
         for w in range(1, last_week + 1):
-            rows = [m for m in _load(d / f"matchups_{w:02d}.json") or [] if m.get("matchup_id")]
+            rows = tournament.pair_added_games(_load(d / f"matchups_{w:02d}.json") or [], w, season, name_of, added)
+            rows = [m for m in rows if m.get("matchup_id")]
             by = defaultdict(list)
             for m in rows:
                 by[m["matchup_id"]].append(m)
