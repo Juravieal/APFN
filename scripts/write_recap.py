@@ -50,8 +50,19 @@ def schema(sections):
             "properties": {name: STORY for name in sections}}
 
 
+def record_now(t, row, week):
+    """The conference record to quote. Sleeper's stops at the end of its regular season, so from
+    the playoffs on, places 9-20 take the Standings record (every conference game through week 16).
+    The top 8 keep Sleeper's."""
+    if week > B.tournament.SEED_WEEK and row and row["rank"] > 8:
+        c = row["conf_record"]
+        return f"{c['w']}-{c['l']}" + (f"-{c['t']}" if c["t"] else "")
+    return f"{t['w']}-{t['l']}"
+
+
 def facts(week):
     data = B.compute()
+    table = {r["key"]: r for r in data["league"]["table"]}
     teams = {t["key"]: t for t in data["teams"] + data["robber"]["teams"] + data["guillotine"]["teams"]}
     who = lambda key: teams[key]["manager"]
     out = {"week": week, "leagues": {}}
@@ -72,7 +83,7 @@ def facts(week):
                                key=lambda s: -s[1])
                 sides.append({
                     "manager": t["manager"], "team_name": t["team"], "points": x["points"],
-                    "record_now": f"{t['w']}-{t['l']}", "top_starters": starters[:3], "worst_starters": starters[-2:],
+                    "record_now": record_now(t, table.get(t["key"]), week), "top_starters": starters[:3], "worst_starters": starters[-2:],
                     "best_bench": bench[:2], "power_rank": t["rank"], "all_play": f"{t['ap_w']}-{t['ap_l']}",
                     "luck_wins_above_expected": t["luck"],
                     "points_left_on_bench": round(next(w["best"] - w["pts"] for w in t["weeks"] if w["week"] == week), 1),
